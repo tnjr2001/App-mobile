@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - Selsabil Delivery</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- SheetJS (XLSX) for Excel Import -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- Supabase JS Client -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        ivory: '#F4FAF6',
+                        brand: { DEFAULT: '#22B164', light: '#35C979', dark: '#198E4F', soft: '#E7F6EE' },
+                        accent: { DEFAULT: '#FCD012', dark: '#D4AB00', soft: '#FFF9DB' },
+                        charcoal: '#1A1A1A',
+                        muted: '#6E7A73'
+                    },
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', '"Cairo"', 'sans-serif'],
+                        arabic: ['"Cairo"', '"Plus Jakarta Sans"', 'sans-serif']
+                    },
+                    boxShadow: {
+                        'soft': '0 10px 30px -10px rgba(0, 0, 0, 0.05)',
+                        'card': '0 12px 28px -8px rgba(34, 177, 100, 0.12)',
+                        'brand': '0 8px 20px -4px rgba(34, 177, 100, 0.35)'
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body { background-color: #F4FAF6; font-family: 'Plus Jakarta Sans', 'Cairo', sans-serif; }
+        html[dir="rtl"] body { font-family: 'Cairo', 'Plus Jakarta Sans', sans-serif; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .btn-press { transition: transform 0.15s ease; }
+        .btn-press:active { transform: scale(0.95); }
+        .fade-in { animation: fadeIn 0.25s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="text-charcoal min-h-screen">
+
+    <!-- ==================== LOGIN SCREEN ==================== -->
+    <div id="login-screen" class="fixed inset-0 z-50 bg-ivory flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-white rounded-[32px] p-8 shadow-card border border-brand-soft">
+            <div class="flex flex-col items-center text-center mb-7">
+                <div class="w-16 h-16 rounded-2xl bg-brand text-white flex items-center justify-center shadow-brand mb-4">
+                    <i data-lucide="shield-check" class="w-8 h-8"></i>
+                </div>
+                <h1 class="text-2xl font-extrabold text-charcoal">Selsabil Admin</h1>
+                <p class="text-xs text-muted mt-1">لوحة تحكم مربوطة مباشرة بـ Supabase</p>
+            </div>
+            <form onsubmit="handleLogin(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold mb-1.5">Email Admin</label>
+                    <input type="email" id="login-email" required value="admin@selsabil.dz" class="w-full h-12 px-4 rounded-2xl bg-ivory focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand/30 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold mb-1.5">Mot de passe</label>
+                    <input type="password" id="login-password" required value="admin123" class="w-full h-12 px-4 rounded-2xl bg-ivory focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand/30 text-sm">
+                </div>
+                <div id="login-error" class="hidden text-xs font-semibold text-red-600 bg-red-50 p-3 rounded-xl"></div>
+                <button type="submit" class="btn-press w-full h-12 rounded-2xl bg-brand hover:bg-brand-dark text-white font-bold text-sm shadow-brand flex items-center justify-center gap-2">
+                    <span>دخول / Se connecter</span>
+                    <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MAIN ADMIN LAYOUT ==================== -->
+    <div id="admin-app" class="hidden min-h-screen flex">
+        <div id="sidebar-backdrop" onclick="toggleSidebar()" class="hidden fixed inset-0 z-30 bg-black/30 lg:hidden"></div>
+
+        <!-- Sidebar -->
+        <aside id="sidebar" class="fixed lg:sticky top-0 start-0 z-40 h-screen w-[265px] bg-white border-e border-brand-soft flex flex-col transition-transform duration-300 -translate-x-full lg:translate-x-0 rtl:translate-x-full rtl:lg:translate-x-0 shrink-0">
+            <div class="h-20 px-6 flex items-center justify-between border-b border-gray-100">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-brand text-white flex items-center justify-center shadow-brand">
+                        <i data-lucide="truck" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h2 class="font-extrabold text-base text-charcoal leading-tight">Selsabil</h2>
+                        <span class="text-[11px] font-bold text-brand">Supabase Live</span>
+                    </div>
+                </div>
+                <button onclick="toggleSidebar()" class="lg:hidden p-1.5 rounded-lg text-muted"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+
+            <nav class="flex-1 overflow-y-auto no-scrollbar p-4 space-y-1">
+                <button onclick="navigate('dashboard')" data-section="dashboard" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-bold bg-brand text-white shadow-brand">
+                    <i data-lucide="layout-dashboard" class="w-[18px] h-[18px]"></i>
+                    <span>Dashboard</span>
+                </button>
+                <button onclick="navigate('products')" data-section="products" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold text-muted hover:bg-brand-soft hover:text-brand">
+                    <i data-lucide="package" class="w-[18px] h-[18px]"></i>
+                    <span>المنتجات / Produits</span>
+                </button>
+                <button onclick="navigate('brands')" data-section="brands" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold text-muted hover:bg-brand-soft hover:text-brand">
+                    <i data-lucide="award" class="w-[18px] h-[18px]"></i>
+                    <span>العلامات / Marques</span>
+                </button>
+                <button onclick="navigate('categories')" data-section="categories" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold text-muted hover:bg-brand-soft hover:text-brand">
+                    <i data-lucide="grid" class="w-[18px] h-[18px]"></i>
+                    <span>الأقسام / Catégories</span>
+                </button>
+                <button onclick="navigate('explorer')" data-section="explorer" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold text-muted hover:bg-brand-soft hover:text-brand">
+                    <i data-lucide="sparkles" class="w-[18px] h-[18px]"></i>
+                    <span>Explorer (العروض)</span>
+                </button>
+            </nav>
+
+            <div class="p-4 border-t border-gray-100 space-y-2">
+                <a href="index.html" target="_blank" class="btn-press w-full flex items-center justify-center gap-2 py-2.5 rounded-2xl bg-brand-soft text-brand text-xs font-bold">
+                    <i data-lucide="external-link" class="w-4 h-4"></i>
+                    <span>فتح التطبيق / Voir l'app</span>
+                </a>
+                <button onclick="logout()" class="btn-press w-full flex items-center justify-center gap-2 py-2.5 rounded-2xl bg-red-50 text-red-600 text-xs font-bold">
+                    <i data-lucide="log-out" class="w-4 h-4"></i>
+                    <span>Déconnexion</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- Content -->
+        <div class="flex-1 flex flex-col min-w-0">
+            <header class="h-20 bg-white/90 backdrop-blur-md sticky top-0 z-20 px-5 lg:px-8 border-b border-brand-soft flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <button onclick="toggleSidebar()" class="lg:hidden p-2 rounded-xl bg-ivory"><i data-lucide="menu" class="w-5 h-5"></i></button>
+                    <div>
+                        <h1 id="page-title" class="text-lg lg:text-xl font-extrabold text-charcoal">Dashboard</h1>
+                        <p class="text-[11px] text-brand font-bold flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-brand"></span>
+                            متصل بقاعدة بيانات Supabase (مزامنة سريعة ومضغوطة)
+                        </p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="loadAllFromSupabase()" class="btn-press px-3 h-9 rounded-full bg-ivory text-charcoal text-xs font-bold flex items-center gap-1">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                        <span>تحديث</span>
+                    </button>
+                    <button onclick="toggleLanguage()" class="btn-press px-3.5 h-9 rounded-full bg-brand-soft text-brand text-xs font-extrabold" id="lang-btn">AR</button>
+                </div>
+            </header>
+
+            <main class="flex-1 p-5 lg:p-8 space-y-6">
+
+                <!-- 1. DASHBOARD -->
+                <section id="sec-dashboard" class="admin-section fade-in space-y-6">
+                    <div class="grid grid-cols-2 xl:grid-cols-4 gap-4">
+                        <div class="bg-white rounded-[24px] p-5 shadow-soft">
+                            <p class="text-xs font-semibold text-muted">المنتجات / Produits</p>
+                            <h3 class="text-2xl font-extrabold text-charcoal mt-1" id="kpi-products">0</h3>
+                        </div>
+                        <div class="bg-white rounded-[24px] p-5 shadow-soft">
+                            <p class="text-xs font-semibold text-muted">العلامات / Marques</p>
+                            <h3 class="text-2xl font-extrabold text-charcoal mt-1" id="kpi-brands">0</h3>
+                        </div>
+                        <div class="bg-white rounded-[24px] p-5 shadow-soft">
+                            <p class="text-xs font-semibold text-muted">الأقسام / Catégories</p>
+                            <h3 class="text-2xl font-extrabold text-charcoal mt-1" id="kpi-categories">0</h3>
+                        </div>
+                        <div class="bg-white rounded-[24px] p-5 shadow-soft">
+                            <p class="text-xs font-semibold text-muted">العروض / Explorer</p>
+                            <h3 class="text-2xl font-extrabold text-charcoal mt-1" id="kpi-offers">0</h3>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-[28px] p-6 shadow-soft">
+                        <h3 class="font-bold text-sm mb-4">ملخص البيانات في Supabase</h3>
+                        <div class="h-64"><canvas id="salesChart"></canvas></div>
+                    </div>
+                </section>
+
+                <!-- 2. PRODUCTS -->
+                <section id="sec-products" class="admin-section hidden fade-in space-y-5">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-xl font-extrabold">إدارة المنتجات / Produits</h2>
+                            <p class="text-xs text-muted">أعمدة Excel المطلوبة: اسم المنتج | تعبئة الكرتون | السعر</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <label class="btn-press cursor-pointer px-4 py-2.5 rounded-2xl bg-accent text-charcoal text-xs font-extrabold flex items-center gap-2 shadow-soft">
+                                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                                <span>استيراد Excel</span>
+                                <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="importProductsExcel(event)">
+                            </label>
+                            <button onclick="openProductModal()" class="btn-press px-4 py-2.5 rounded-2xl bg-brand text-white text-xs font-bold shadow-brand flex items-center gap-2">
+                                <i data-lucide="plus" class="w-4 h-4"></i>
+                                <span>إضافة منتج</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-[28px] shadow-soft overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm text-start">
+                                <thead class="bg-ivory text-muted text-xs">
+                                    <tr>
+                                        <th class="px-4 py-3.5 text-start">المنتج</th>
+                                        <th class="px-4 py-3.5 text-start">تعبئة الكرتون</th>
+                                        <th class="px-4 py-3.5 text-start">السعر</th>
+                                        <th class="px-4 py-3.5 text-start">سعر البرومو</th>
+                                        <th class="px-4 py-3.5 text-start">إظهار السعر</th>
+                                        <th class="px-4 py-3.5 text-end">إجراءات</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="products-table-body" class="divide-y divide-gray-100"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 3. BRANDS -->
+                <section id="sec-brands" class="admin-section hidden fade-in space-y-5">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-xl font-extrabold">العلامات التجارية / Marques</h2>
+                            <p class="text-xs text-muted">استيراد أسماء العلامات دفعة واحدة من Excel (عمود واحد: اسم العلامة)</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <label class="btn-press cursor-pointer px-4 py-2.5 rounded-2xl bg-accent text-charcoal text-xs font-extrabold flex items-center gap-2">
+                                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                                <span>استيراد Excel</span>
+                                <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="importBrandsExcel(event)">
+                            </label>
+                            <button onclick="openBrandModal()" class="btn-press px-4 py-2.5 rounded-2xl bg-brand text-white text-xs font-bold shadow-brand flex items-center gap-2">
+                                <i data-lucide="plus" class="w-4 h-4"></i>
+                                <span>إضافة علامة</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="brands-grid-admin" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+                </section>
+
+                <!-- 4. CATEGORIES -->
+                <section id="sec-categories" class="admin-section hidden fade-in space-y-5">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-xl font-extrabold">الأقسام / Catégories</h2>
+                            <p class="text-xs text-muted">استيراد الأقسام دفعة واحدة من Excel (اسم القسم)</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <label class="btn-press cursor-pointer px-4 py-2.5 rounded-2xl bg-accent text-charcoal text-xs font-extrabold flex items-center gap-2">
+                                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                                <span>استيراد Excel</span>
+                                <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="importCategoriesExcel(event)">
+                            </label>
+                            <button onclick="openCategoryModal()" class="btn-press px-4 py-2.5 rounded-2xl bg-brand text-white text-xs font-bold shadow-brand flex items-center gap-2">
+                                <i data-lucide="plus" class="w-4 h-4"></i>
+                                <span>إضافة قسم</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="categories-grid-admin" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+                </section>
+
+                <!-- 5. EXPLORER -->
+                <section id="sec-explorer" class="admin-section hidden fade-in space-y-5">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-xl font-extrabold">عروض Explorer (الإعلانات)</h2>
+                            <p class="text-xs text-muted">أضف صورة العرض، اسم العرض، وزر التوجيه (الرابط أو التبويب)</p>
+                        </div>
+                        <button onclick="openOfferModal()" class="btn-press px-4 py-2.5 rounded-2xl bg-brand text-white text-xs font-bold shadow-brand flex items-center gap-2">
+                            <i data-lucide="plus" class="w-4 h-4"></i>
+                            <span>إضافة عرض</span>
+                        </button>
+                    </div>
+                    <div id="offers-grid-admin" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                </section>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- MODAL: Product Edit/Add -->
+    <div id="product-modal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-white rounded-[28px] p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-extrabold text-lg">تعديل / إضافة منتج</h3>
+                <button onclick="closeModal('product-modal')" class="w-8 h-8 rounded-full bg-ivory flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form onsubmit="saveProduct(event)" class="space-y-3">
+                <input type="hidden" id="prod-id">
+                <input id="prod-name-fr" required placeholder="اسم المنتج (FR/AR)" class="w-full h-11 px-4 rounded-2xl bg-ivory text-sm">
+                <div class="grid grid-cols-2 gap-3">
+                    <input id="prod-carton" placeholder="تعبئة الكرتون (مثال: 12 قطعة)" class="w-full h-11 px-4 rounded-2xl bg-ivory text-sm">
+                    <input id="prod-store" placeholder="العلامة / المتجر" class="w-full h-11 px-4 rounded-2xl bg-ivory text-sm">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <input id="prod-price" type="number" required placeholder="السعر العادي (DA)" class="w-full h-11 px-4 rounded-2xl bg-ivory text-sm">
+                    <input id="prod-promo-price" type="number" placeholder="سعر البرومو (اختياري)" class="w-full h-11 px-4 rounded-2xl bg-accent-soft text-sm border border-accent/40">
+                </div>
+                <select id="prod-cat" class="w-full h-11 px-3 rounded-2xl bg-ivory text-sm"></select>
+                <div class="flex items-center gap-2">
+                    <input id="prod-img" placeholder="رابط الصورة (URL) أو ارفع ملفاً" class="flex-1 h-11 px-4 rounded-2xl bg-ivory text-sm">
+                    <label class="btn-press cursor-pointer h-11 px-3 rounded-2xl bg-brand-soft text-brand text-xs font-extrabold flex items-center gap-1.5 shrink-0">
+                        <i data-lucide="upload" class="w-4 h-4"></i>
+                        <span>صورة</span>
+                        <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(event, 'prod-img')">
+                    </label>
+                </div>
+                <label class="flex items-center gap-2 text-xs font-bold cursor-pointer pt-1">
+                    <input type="checkbox" id="prod-show-price" checked class="w-4 h-4 accent-brand">
+                    <span>إظهار السعر للزبون</span>
+                </label>
+                <button type="submit" class="btn-press w-full h-11 rounded-2xl bg-brand text-white font-bold text-sm shadow-brand">حفظ في Supabase</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Brand Edit/Add -->
+    <div id="brand-modal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-white rounded-[28px] p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-extrabold text-lg">تعديل / إضافة علامة</h3>
+                <button onclick="closeModal('brand-modal')" class="w-8 h-8 rounded-full bg-ivory flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form onsubmit="saveBrand(event)" class="space-y-3">
+                <input type="hidden" id="brand-id">
+                <input id="brand-name" required placeholder="اسم العلامة التجارية" class="w-full h-11 px-4 rounded-2xl bg-ivory text-sm">
+                <div class="flex items-center gap-2">
+                    <input id="brand-img" required placeholder="رابط صورة العلامة (URL)" class="flex-1 h-11 px-4 rounded-2xl bg-ivory text-sm">
+                    <label class="btn-press cursor-pointer h-11 px-3 rounded-2xl bg-brand-soft text-brand text-xs font-extrabold flex items-center gap-1.5 shrink-0">
+                        <i data-lucide="upload" class="w-4 h-4"></i>
+                        <span>صورة</span>
+                        <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(event, 'brand-img')">
+                    </label>
+                </div>
+                <button type="submit" class="btn-press w-full h-11 rounded-2xl bg-brand text-white font-bold text-sm shadow-brand">حفظ في Supabase</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Category Edit/Add -->
+    <div id="category-modal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-white rounded-[28px] p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-extrabold text-lg">تعديل / إضافة قسم</h3>
+                <button onclick="closeModal('category-modal')" class="w-8 h-8 rounded-full bg-ivory flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form onsubmit="saveCategory(event)" class="space-y-3">
+                <input type="hidden" id="cat-id">
+                <input id="cat-name-fr" required placeholder="اسم القسم (FR)" class="w-full h-11 px-4 rounded-2xl bg-ivory text-sm">
+                <input id="cat-name-ar" required placeholder="اسم القسم (AR)" class="w-full h-11 px-4 rounded-2xl bg-ivory text-sm">
+                <div class="flex items-center gap-2">
+                    <input id="cat-img" required placeholder="رابط صورة القسم (URL)" class="flex-1 h-11 px-4 rounded-2xl bg-ivory text-sm">
+                    <label class="btn-press cursor-pointer h-11 px-3 rounded-2xl bg-brand-soft text-brand text-xs font-extrabold flex items-center gap-1.5 shrink-0">
+                        <i data-lucide="upload" class="w-4 h-4"></i>
+                        <span>صورة</span>
+                        <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(event, 'cat-img')">
+                    </label>
+                </div>
+                <button type="submit" class="btn-press w-full h-11 rounded-2xl bg-brand text-white font-bold text-sm shadow-brand">حفظ في Supabase</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Explorer Offer -->
+    <div id="offer-modal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-white rounded-[28px] p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-extrabold text-lg">إضافة / تعديل عرض Explorer</h3>
+                <button onclick="closeModal('offer-modal')" class="w-8 h-8 rounded-full bg-ivory flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form onsubmit="saveOffer(event)" class="space-y-3">
+                <input type="hidden" id="offer-id">
+                <input id="offer-title" required placeholder="اسم العرض" class="w-full h-11 px-4 rounded-2xl bg-ivory text-sm">
+                <div class="flex items-center gap-2">
+                    <input id="offer-img" required placeholder="رابط صورة العرض (URL)" class="flex-1 h-11 px-4 rounded-2xl bg-ivory text-sm">
+                    <label class="btn-press cursor-pointer h-11 px-3 rounded-2xl bg-brand-soft text-brand text-xs font-extrabold flex items-center gap-1.5 shrink-0">
+                        <i data-lucide="upload" class="w-4 h-4"></i>
+                        <span>صورة</span>
+                        <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(event, 'offer-img')">
+                    </label>
+                </div>
+                <input id="offer-btn-text" required placeholder="نص زر التوجيه (مثال: تسوق الآن)" class="w-full h-11 px-4 rounded-2xl bg-ivory text-sm">
+                <input id="offer-btn-link" required placeholder="الرابط أو التوجيه (مثال: #home أو https://...)" class="w-full h-11 px-4 rounded-2xl bg-ivory text-sm">
+                <button type="submit" class="btn-press w-full h-11 rounded-2xl bg-brand text-white font-bold text-sm shadow-brand">حفظ في Supabase</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="pointer-events-none fixed bottom-6 end-6 z-50 opacity-0 translate-y-4 transition-all duration-300 bg-charcoal text-white text-xs font-bold px-5 py-3 rounded-full shadow-lg flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-accent"></span>
+        <span id="toast-msg">OK</span>
+    </div>
+
+    <script>
+        /* ===== SUPABASE CONFIG (ANON PUBLIC KEY ONLY) ===== */
+        const SUPABASE_URL = 'https://lwalnsrtscjrqcomqtdn.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx3YWxuc3J0c2NqcnFjb21xdGRuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2MTcyMDAsImV4cCI6MjExMzE5MzIwMH0.Ngou3bJmhiF7FtMcStk99ClsKPRaE2nZrRdLVbfd68Y';
+        const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        let categories = [];
+        let brands = [];
+        let products = [];
+        let offers = [];
+        let salesChart = null;
+
+        async function loadAllFromSupabase() {
+            try {
+                const [catRes, brandRes, prodRes, offRes] = await Promise.all([
+                    sb.from('categories').select('id,fr,ar,img,created_at').order('created_at', { ascending: true }),
+                    sb.from('brands').select('id,name,img,created_at').order('created_at', { ascending: true }),
+                    sb.from('products').select('id,category,nameFr,nameAr,carton,store,price,promoPrice,showPrice,img').order('id', { ascending: false }),
+                    sb.from('explorer_offers').select('id,title,img,btnText,btnLink').order('id', { ascending: false })
+                ]);
+                if (catRes.error) throw catRes.error;
+                categories = catRes.data || [];
+                brands = brandRes.data || [];
+                products = prodRes.data || [];
+                offers = offRes.data || [];
+                renderAll();
+                updateChart();
+            } catch (err) {
+                console.error(err);
+                openToast('تأكد من تشغيل كود supabase_setup.sql في Supabase');
+            }
+        }
+
+        async function refreshTable(table) {
+            if (table === 'products') {
+                const { data } = await sb.from('products').select('id,category,nameFr,nameAr,carton,store,price,promoPrice,showPrice,img').order('id', { ascending: false });
+                if (data) products = data;
+            } else if (table === 'brands') {
+                const { data } = await sb.from('brands').select('id,name,img,created_at').order('created_at', { ascending: true });
+                if (data) brands = data;
+            } else if (table === 'categories') {
+                const { data } = await sb.from('categories').select('id,fr,ar,img,created_at').order('created_at', { ascending: true });
+                if (data) categories = data;
+            } else if (table === 'explorer_offers') {
+                const { data } = await sb.from('explorer_offers').select('id,title,img,btnText,btnLink').order('id', { ascending: false });
+                if (data) offers = data;
+            }
+            renderAll();
+            updateChart();
+        }
+
+        /* ===== LOGIN ===== */
+        function handleLogin(e) {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value.trim();
+            const pass = document.getElementById('login-password').value.trim();
+            if (email === 'admin@selsabil.dz' && pass === 'admin123') {
+                document.getElementById('login-screen').classList.add('hidden');
+                document.getElementById('admin-app').classList.remove('hidden');
+                loadAllFromSupabase();
+            } else {
+                const err = document.getElementById('login-error');
+                err.textContent = 'بيانات الدخول غير صحيحة';
+                err.classList.remove('hidden');
+            }
+        }
+        function logout() {
+            document.getElementById('admin-app').classList.add('hidden');
+            document.getElementById('login-screen').classList.remove('hidden');
+        }
+
+        function navigate(sec) {
+            document.querySelectorAll('.admin-section').forEach(s => s.classList.add('hidden'));
+            document.getElementById(`sec-${sec}`).classList.remove('hidden');
+            document.querySelectorAll('.nav-item').forEach(btn => {
+                btn.className = btn.dataset.section === sec
+                    ? 'nav-item w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-bold bg-brand text-white shadow-brand'
+                    : 'nav-item w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold text-muted hover:bg-brand-soft hover:text-brand';
+            });
+            document.getElementById('page-title').textContent = sec.toUpperCase();
+            if (window.innerWidth < 1024) toggleSidebar();
+        }
+        function toggleSidebar() {
+            const sbEl = document.getElementById('sidebar');
+            sbEl.classList.toggle('-translate-x-full');
+            sbEl.classList.toggle('rtl:translate-x-full');
+            document.getElementById('sidebar-backdrop').classList.toggle('hidden');
+        }
+        function toggleLanguage() {
+            const isRtl = document.documentElement.dir === 'rtl';
+            document.documentElement.dir = isRtl ? 'ltr' : 'rtl';
+            document.documentElement.lang = isRtl ? 'fr' : 'ar';
+            document.getElementById('lang-btn').textContent = isRtl ? 'AR' : 'FR';
+        }
+
+        /* ===== EXCEL IMPORTS (DIRECT TO SUPABASE) ===== */
+        function readExcel(file, callback) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+                const ws = wb.Sheets[wb.SheetNames[0]];
+                const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+                callback(rows);
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function importProductsExcel(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            readExcel(file, async (rows) => {
+                const batch = [];
+                rows.forEach(r => {
+                    const name = r['اسم المنتج'] || r['name'] || r['Produit'] || Object.values(r)[0] || '';
+                    const carton = r['تعبئة الكرتون'] || r['carton'] || r['Colisage'] || Object.values(r)[1] || '';
+                    const price = Number(r['السعر'] || r['price'] || r['Prix'] || Object.values(r)[2] || 0);
+                    if (name) {
+                        batch.push({
+                            nameFr: String(name),
+                            nameAr: String(name),
+                            carton: String(carton),
+                            price,
+                            promoPrice: null,
+                            showPrice: true,
+                            store: 'Selsabil',
+                            category: categories[0]?.id || 'courses',
+                            img: 'https://placehold.co/300x300/E7F6EE/22B164?text=Produit'
+                        });
+                    }
+                });
+                if (batch.length) {
+                    const { error } = await sb.from('products').insert(batch);
+                    if (error) return openToast('خطأ في الاستيراد: ' + error.message);
+                    await refreshTable('products');
+                    openToast(`تم رفع ${batch.length} منتج إلى Supabase`);
+                }
+            });
+            e.target.value = '';
+        }
+
+        function importBrandsExcel(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            readExcel(file, async (rows) => {
+                const batch = [];
+                rows.forEach(r => {
+                    const name = r['اسم العلامة'] || r['name'] || r['Marque'] || Object.values(r)[0] || '';
+                    if (name) batch.push({ name: String(name), img: 'https://placehold.co/200x200/E7F6EE/22B164?text=' + encodeURIComponent(String(name).slice(0, 6)) });
+                });
+                if (batch.length) {
+                    const { error } = await sb.from('brands').insert(batch);
+                    if (error) return openToast('خطأ: ' + error.message);
+                    await refreshTable('brands');
+                    openToast(`تم رفع ${batch.length} علامة إلى Supabase`);
+                }
+            });
+            e.target.value = '';
+        }
+
+        function importCategoriesExcel(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            readExcel(file, async (rows) => {
+                const batch = [];
+                rows.forEach(r => {
+                    const name = r['اسم القسم'] || r['name'] || r['Catégorie'] || Object.values(r)[0] || '';
+                    if (name) {
+                        batch.push({
+                            id: String(name).toLowerCase().replace(/\s+/g, '-') + '-' + Math.floor(Math.random() * 999),
+                            fr: String(name),
+                            ar: String(name),
+                            img: 'https://placehold.co/160x160/E7F6EE/22B164?text=' + encodeURIComponent(String(name).slice(0, 4))
+                        });
+                    }
+                });
+                if (batch.length) {
+                    const { error } = await sb.from('categories').insert(batch);
+                    if (error) return openToast('خطأ: ' + error.message);
+                    await refreshTable('categories');
+                    openToast(`تم رفع ${batch.length} قسم إلى Supabase`);
+                }
+            });
+            e.target.value = '';
+        }
+
+        /* ===== RENDERERS ===== */
+        function renderAll() {
+            document.getElementById('kpi-products').textContent = products.length;
+            document.getElementById('kpi-brands').textContent = brands.length;
+            document.getElementById('kpi-categories').textContent = categories.length;
+            document.getElementById('kpi-offers').textContent = offers.length;
+
+            document.getElementById('products-table-body').innerHTML = products.map(p => `
+                <tr class="hover:bg-ivory/50">
+                    <td class="px-4 py-3 flex items-center gap-3">
+                        <img loading="lazy" decoding="async" src="${p.img || ''}" onerror="this.src='https://placehold.co/60x60/E7F6EE/22B164?text=P'" class="w-10 h-10 rounded-xl object-cover">
+                        <div>
+                            <p class="font-bold text-charcoal">${p.nameFr}</p>
+                            <p class="text-[11px] text-muted">${p.store || ''}</p>
+                        </div>
+                    </td>
+                    <td class="px-4 py-3 text-xs font-semibold">${p.carton || '-'}</td>
+                    <td class="px-4 py-3 font-bold">${p.price} DA</td>
+                    <td class="px-4 py-3 font-extrabold text-brand">${p.promoPrice ? p.promoPrice + ' DA' : '-'}</td>
+                    <td class="px-4 py-3">
+                        <button onclick="toggleShowPrice(${p.id}, ${p.showPrice !== false})" class="px-3 py-1 rounded-full text-xs font-bold ${p.showPrice !== false ? 'bg-brand-soft text-brand' : 'bg-gray-200 text-muted'}">
+                            ${p.showPrice !== false ? 'ظاهر' : 'مخفي'}
+                        </button>
+                    </td>
+                    <td class="px-4 py-3 text-end space-x-1">
+                        <button onclick="editProduct(${p.id})" class="p-2 rounded-lg bg-ivory hover:text-brand"><i data-lucide="edit-2" class="w-4 h-4"></i></button>
+                        <button onclick="deleteProduct(${p.id})" class="p-2 rounded-lg bg-red-50 text-red-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    </td>
+                </tr>
+            `).join('');
+
+            document.getElementById('brands-grid-admin').innerHTML = brands.map(b => `
+                <div class="bg-white rounded-[24px] p-4 shadow-soft flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <img loading="lazy" decoding="async" src="${b.img || ''}" onerror="this.src='https://placehold.co/80x80/E7F6EE/22B164?text=B'" class="w-12 h-12 rounded-full object-cover ring-2 ring-brand-soft">
+                        <h4 class="font-bold text-sm">${b.name}</h4>
+                    </div>
+                    <div class="flex gap-1">
+                        <button onclick="editBrand(${b.id})" class="p-2 rounded-xl bg-ivory hover:text-brand"><i data-lucide="edit-2" class="w-4 h-4"></i></button>
+                        <button onclick="deleteBrand(${b.id})" class="p-2 rounded-xl bg-red-50 text-red-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    </div>
+                </div>
+            `).join('');
+
+            document.getElementById('categories-grid-admin').innerHTML = categories.map(c => `
+                <div class="bg-white rounded-[24px] p-4 shadow-soft flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <img loading="lazy" decoding="async" src="${c.img || ''}" onerror="this.src='https://placehold.co/80x80/E7F6EE/22B164?text=C'" class="w-12 h-12 rounded-full object-cover ring-2 ring-brand-soft">
+                        <div>
+                            <h4 class="font-bold text-sm">${c.ar || c.fr}</h4>
+                            <p class="text-[11px] text-muted">${c.fr}</p>
+                        </div>
+                    </div>
+                    <div class="flex gap-1">
+                        <button onclick="editCategory('${c.id}')" class="p-2 rounded-xl bg-ivory hover:text-brand"><i data-lucide="edit-2" class="w-4 h-4"></i></button>
+                        <button onclick="deleteCategory('${c.id}')" class="p-2 rounded-xl bg-red-50 text-red-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    </div>
+                </div>
+            `).join('');
+
+            document.getElementById('offers-grid-admin').innerHTML = offers.map(o => `
+                <div class="bg-white rounded-[24px] overflow-hidden shadow-soft">
+                    <img loading="lazy" decoding="async" src="${o.img || ''}" onerror="this.src='https://placehold.co/400x180/22B164/FFFFFF?text=Offer'" class="w-full h-36 object-cover">
+                    <div class="p-4 flex items-center justify-between gap-2">
+                        <div>
+                            <h4 class="font-extrabold text-sm">${o.title}</h4>
+                            <p class="text-[11px] text-brand font-bold">${o.btnText} → ${o.btnLink}</p>
+                        </div>
+                        <div class="flex gap-1">
+                            <button onclick="editOffer(${o.id})" class="p-2 rounded-xl bg-ivory hover:text-brand"><i data-lucide="edit-2" class="w-4 h-4"></i></button>
+                            <button onclick="deleteOffer(${o.id})" class="p-2 rounded-xl bg-red-50 text-red-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        /* ===== CRUD (TARGETED FAST UPDATES) ===== */
+        function openProductModal() {
+            document.getElementById('prod-id').value = '';
+            document.getElementById('prod-name-fr').value = '';
+            document.getElementById('prod-carton').value = '';
+            document.getElementById('prod-store').value = '';
+            document.getElementById('prod-price').value = '';
+            document.getElementById('prod-promo-price').value = '';
+            document.getElementById('prod-img').value = '';
+            document.getElementById('prod-show-price').checked = true;
+            document.getElementById('prod-cat').innerHTML = categories.map(c => `<option value="${c.id}">${c.ar || c.fr}</option>`).join('');
+            document.getElementById('product-modal').classList.remove('hidden');
+        }
+        function editProduct(id) {
+            const p = products.find(x => x.id === id);
+            if (!p) return;
+            openProductModal();
+            document.getElementById('prod-id').value = p.id;
+            document.getElementById('prod-name-fr').value = p.nameFr;
+            document.getElementById('prod-carton').value = p.carton || '';
+            document.getElementById('prod-store').value = p.store || '';
+            document.getElementById('prod-price').value = p.price;
+            document.getElementById('prod-promo-price').value = p.promoPrice || '';
+            document.getElementById('prod-cat').value = p.category || '';
+            document.getElementById('prod-img').value = p.img || '';
+            document.getElementById('prod-show-price').checked = p.showPrice !== false;
+        }
+        async function saveProduct(e) {
+            e.preventDefault();
+            const id = document.getElementById('prod-id').value;
+            const promoVal = document.getElementById('prod-promo-price').value;
+            const data = {
+                nameFr: document.getElementById('prod-name-fr').value,
+                nameAr: document.getElementById('prod-name-fr').value,
+                carton: document.getElementById('prod-carton').value,
+                store: document.getElementById('prod-store').value || 'Selsabil',
+                price: Number(document.getElementById('prod-price').value),
+                promoPrice: promoVal ? Number(promoVal) : null,
+                category: document.getElementById('prod-cat').value,
+                img: document.getElementById('prod-img').value || 'https://placehold.co/300x300/E7F6EE/22B164?text=P',
+                showPrice: document.getElementById('prod-show-price').checked
+            };
+            const res = id
+                ? await sb.from('products').update(data).eq('id', Number(id))
+                : await sb.from('products').insert([data]);
+            if (res.error) return openToast('خطأ: ' + res.error.message);
+            closeModal('product-modal');
+            await refreshTable('products');
+            openToast('تم الحفظ بسرعة في Supabase');
+        }
+        async function toggleShowPrice(id, currentlyVisible) {
+            // Instant optimistic UI update
+            const item = products.find(p => p.id === id);
+            if (item) {
+                item.showPrice = !currentlyVisible;
+                renderAll();
+            }
+            const { error } = await sb.from('products').update({ showPrice: !currentlyVisible }).eq('id', id);
+            if (error && item) {
+                item.showPrice = currentlyVisible;
+                renderAll();
+                openToast('خطأ في التحديث: ' + error.message);
+            }
+        }
+        async function deleteProduct(id) {
+            const prev = [...products];
+            products = products.filter(p => p.id !== id);
+            renderAll();
+            const { error } = await sb.from('products').delete().eq('id', id);
+            if (error) {
+                products = prev;
+                renderAll();
+                return openToast('خطأ: ' + error.message);
+            }
+            updateChart();
+            openToast('تم حذف المنتج');
+        }
+
+        function openBrandModal() {
+            document.getElementById('brand-id').value = '';
+            document.getElementById('brand-name').value = '';
+            document.getElementById('brand-img').value = '';
+            document.getElementById('brand-modal').classList.remove('hidden');
+        }
+        function editBrand(id) {
+            const b = brands.find(x => x.id === id);
+            if (!b) return;
+            document.getElementById('brand-id').value = b.id;
+            document.getElementById('brand-name').value = b.name;
+            document.getElementById('brand-img').value = b.img || '';
+            document.getElementById('brand-modal').classList.remove('hidden');
+        }
+        async function saveBrand(e) {
+            e.preventDefault();
+            const id = document.getElementById('brand-id').value;
+            const obj = { name: document.getElementById('brand-name').value, img: document.getElementById('brand-img').value };
+            const res = id
+                ? await sb.from('brands').update(obj).eq('id', Number(id))
+                : await sb.from('brands').insert([obj]);
+            if (res.error) return openToast('خطأ: ' + res.error.message);
+            closeModal('brand-modal');
+            await refreshTable('brands');
+            openToast('تم حفظ العلامة في Supabase');
+        }
+        async function deleteBrand(id) {
+            const prev = [...brands];
+            brands = brands.filter(b => b.id !== id);
+            renderAll();
+            const { error } = await sb.from('brands').delete().eq('id', id);
+            if (error) {
+                brands = prev;
+                renderAll();
+                return openToast('خطأ: ' + error.message);
+            }
+            updateChart();
+            openToast('تم حذف العلامة');
+        }
+
+        function openCategoryModal() {
+            document.getElementById('cat-id').value = '';
+            document.getElementById('cat-name-fr').value = '';
+            document.getElementById('cat-name-ar').value = '';
+            document.getElementById('cat-img').value = '';
+            document.getElementById('category-modal').classList.remove('hidden');
+        }
+        function editCategory(id) {
+            const c = categories.find(x => x.id === id);
+            if (!c) return;
+            document.getElementById('cat-id').value = c.id;
+            document.getElementById('cat-name-fr').value = c.fr;
+            document.getElementById('cat-name-ar').value = c.ar;
+            document.getElementById('cat-img').value = c.img || '';
+            document.getElementById('category-modal').classList.remove('hidden');
+        }
+        async function saveCategory(e) {
+            e.preventDefault();
+            const id = document.getElementById('cat-id').value;
+            const fr = document.getElementById('cat-name-fr').value;
+            const ar = document.getElementById('cat-name-ar').value;
+            const img = document.getElementById('cat-img').value;
+            const res = id
+                ? await sb.from('categories').update({ fr, ar, img }).eq('id', id)
+                : await sb.from('categories').insert([{ id: fr.toLowerCase().replace(/\s+/g, '-') + '-' + Date.now(), fr, ar, img }]);
+            if (res.error) return openToast('خطأ: ' + res.error.message);
+            closeModal('category-modal');
+            await refreshTable('categories');
+            openToast('تم حفظ القسم في Supabase');
+        }
+        async function deleteCategory(id) {
+            const prev = [...categories];
+            categories = categories.filter(c => c.id !== id);
+            renderAll();
+            const { error } = await sb.from('categories').delete().eq('id', id);
+            if (error) {
+                categories = prev;
+                renderAll();
+                return openToast('خطأ: ' + error.message);
+            }
+            updateChart();
+            openToast('تم حذف القسم');
+        }
+
+        function openOfferModal() {
+            document.getElementById('offer-id').value = '';
+            document.getElementById('offer-title').value = '';
+            document.getElementById('offer-img').value = '';
+            document.getElementById('offer-btn-text').value = '';
+            document.getElementById('offer-btn-link').value = '#home';
+            document.getElementById('offer-modal').classList.remove('hidden');
+        }
+        function editOffer(id) {
+            const o = offers.find(x => x.id === id);
+            if (!o) return;
+            document.getElementById('offer-id').value = o.id;
+            document.getElementById('offer-title').value = o.title;
+            document.getElementById('offer-img').value = o.img || '';
+            document.getElementById('offer-btn-text').value = o.btnText;
+            document.getElementById('offer-btn-link').value = o.btnLink;
+            document.getElementById('offer-modal').classList.remove('hidden');
+        }
+        async function saveOffer(e) {
+            e.preventDefault();
+            const id = document.getElementById('offer-id').value;
+            const obj = {
+                title: document.getElementById('offer-title').value,
+                img: document.getElementById('offer-img').value,
+                btnText: document.getElementById('offer-btn-text').value,
+                btnLink: document.getElementById('offer-btn-link').value
+            };
+            const res = id
+                ? await sb.from('explorer_offers').update(obj).eq('id', Number(id))
+                : await sb.from('explorer_offers').insert([obj]);
+            if (res.error) return openToast('خطأ: ' + res.error.message);
+            closeModal('offer-modal');
+            await refreshTable('explorer_offers');
+            openToast('تم حفظ العرض في Supabase');
+        }
+        async function deleteOffer(id) {
+            const prev = [...offers];
+            offers = offers.filter(o => o.id !== id);
+            renderAll();
+            const { error } = await sb.from('explorer_offers').delete().eq('id', id);
+            if (error) {
+                offers = prev;
+                renderAll();
+                return openToast('خطأ: ' + error.message);
+            }
+            updateChart();
+            openToast('تم حذف العرض');
+        }
+
+        function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+        /* ===== AUTO-COMPRESS UPLOADED IMAGES (FAST SYNC) ===== */
+        function handleImageUpload(event, targetInputId) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    const maxSize = 600;
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > maxSize || h > maxSize) {
+                        if (w > h) { h = Math.round((h * maxSize) / w); w = maxSize; }
+                        else { w = Math.round((w * maxSize) / h); h = maxSize; }
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                    document.getElementById(targetInputId).value = canvas.toDataURL('image/jpeg', 0.72);
+                    openToast('تم ضغط وتحميل الصورة بنجاح');
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+            event.target.value = '';
+        }
+
+        function updateChart() {
+            const ctx = document.getElementById('salesChart').getContext('2d');
+            if (salesChart) salesChart.destroy();
+            salesChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['المنتجات', 'العلامات', 'الأقسام', 'العروض'],
+                    datasets: [{ data: [products.length, brands.length, categories.length, offers.length], backgroundColor: ['#22B164', '#35C979', '#FCD012', '#198E4F'], borderRadius: 12 }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+            });
+        }
+
+        let toastTimer;
+        function openToast(msg) {
+            const t = document.getElementById('toast');
+            document.getElementById('toast-msg').textContent = msg;
+            t.classList.remove('opacity-0', 'translate-y-4');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => t.classList.add('opacity-0', 'translate-y-4'), 2600);
+        }
+
+        lucide.createIcons();
+    </script>
+</body>
+</html>
